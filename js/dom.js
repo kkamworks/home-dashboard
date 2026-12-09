@@ -15,14 +15,19 @@ export function firstGrapheme(value) {
 }
 
 // modal-root 위에 레이어를 하나 쌓는다. 바깥(배경)이나 data-close 누르면 닫힘
-export function openLayer(html, { onClick, onClose, className = '' } = {}) {
+// beforeClose: 닫기 직전에 할 일 (예: 입력 중인 칸 저장)
+export function openLayer(html, { onClick, onClose, beforeClose, className = '' } = {}) {
   const root = document.getElementById('modal-root')
   const layer = document.createElement('div')
   layer.className = `layer ${className}`
   layer.innerHTML = html
   root.appendChild(layer)
 
+  let closed = false
   const close = () => {
+    if (closed) return
+    closed = true
+    beforeClose?.()
     layer.remove()
     onClose?.()
   }

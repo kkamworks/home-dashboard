@@ -1,18 +1,20 @@
-// 별 튀기기·색종이 같은 축하 효과 (화면 표시 전용, 상태 변경 없음)
+// 별 튀기기·스티커 색종이 같은 축하 효과 (화면 표시 전용, 상태 변경 없음)
+import { icon } from './icons.js'
 
-const COLORS = ['#FF7A8A', '#FFC531', '#4D9CFF', '#2BB673', '#B07CFF', '#FF9F43']
+const COLORS = ['#FF5C39', '#FFD23F', '#FF7EB6', '#4DA8FF', '#45D483', '#FFD9CE']
 const fxRoot = () => document.getElementById('fx-root')
 
-function spawn(className, styles, lifeMs, text = '') {
+function spawn(className, styles, lifeMs, html = '') {
   const el = document.createElement('span')
   el.className = className
-  el.textContent = text
+  el.innerHTML = html
   Object.entries(styles).forEach(([k, v]) => el.style.setProperty(k, v))
   fxRoot().appendChild(el)
   setTimeout(() => el.remove(), lifeMs)
 }
 
 export function starBurst(x, y, count = 7) {
+  const star = icon('star')
   for (let i = 0; i < count; i += 1) {
     const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4
     const dist = 70 + Math.random() * 60
@@ -21,17 +23,17 @@ export function starBurst(x, y, count = 7) {
       top: `${y}px`,
       '--dx': `${Math.cos(angle) * dist}px`,
       '--dy': `${Math.sin(angle) * dist}px`,
-    }, 900, '⭐')
+    }, 900, star)
   }
 }
 
-export function confetti(pieces = 60) {
+export function confetti(pieces = 56) {
   for (let i = 0; i < pieces; i += 1) {
     spawn('fx-confetti', {
       left: `${Math.random() * 100}vw`,
       background: COLORS[i % COLORS.length],
       '--delay': `${Math.random() * 0.6}s`,
-      '--drift': `${(Math.random() - 0.5) * 200}px`,
+      '--drift': `${(Math.random() - 0.5) * 220}px`,
       '--spin': `${Math.random() * 720}deg`,
     }, 3600)
   }
