@@ -1,28 +1,45 @@
-// 앱 상태를 보관하고, 바뀔 때마다 localStorage에 저장한 뒤 구독자에게 알리는 작은 저장소
-import { normalizeState } from './logic.js'
+// 앱 상태 저장소: data.json을 읽어 기본 설정으로 쓰고, 별·체크 기록과 페이지 수정본은 localStorage에 저장
+import { normalizeConfig } from './logic.js'
+import { restoreState, sameConfig, toSaved } from './persist.js'
 
-const STORAGE_KEY = 'home-dashboard-v1'
+const STORAGE_KEY = 'home-dashboard-v2'
 
-export function loadState() {
+export async function loadFileConfig() {
   try {
-    return normalizeState(JSON.parse(localStorage.getItem(STORAGE_KEY)))
+    const res = await fetch('data.json', { cache: 'no-cache' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const config = normalizeConfig(await res.json())
+    if (!config) throw new Error('data.json에 아이 정보(kids)가 없어요.')
+    return config
   } catch (error) {
-    console.error('저장된 데이터를 읽지 못해 기본값으로 시작합니다.', error)
-    return normalizeState(null)
+    console.error('data.json을 읽지 못했어요.', error)
+    return null
   }
 }
 
-export function createStore(initial) {
-  let state = initial
+function readSaved() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY))
+  } catch (error) {
+    console.error('저장된 기록을 읽지 못해 새로 시작해요.', error)
+    return null
+  }
+}
+
+// 설정이 어디에도 없으면 null (data.json도 못 읽고 페이지 수정본도 없음)
+export function createStore(fileConfig) {
+  let state = restoreState(fileConfig, readSaved())
+  if (!state) return null
   const subscribers = new Set()
-  return {
+
+  const api = {
     get: () => state,
     set(next) {
       state = next
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSaved(state, fileConfig)))
       } catch (error) {
-        console.error('데이터 저장에 실패했습니다.', error)
+        console.error('기록 저장에 실패했어요.', error)
       }
       subscribers.forEach((fn) => fn(state))
     },
@@ -30,5 +47,11 @@ export function createStore(initial) {
       subscribers.add(fn)
       return () => subscribers.delete(fn)
     },
+    hasFileConfig: () => Boolean(fileConfig),
+    followsFile: () => Boolean(fileConfig) && sameConfig(state.config, fileConfig),
+    resetToFile() {
+      if (fileConfig) api.set({ ...state, config: fileConfig })
+    },
   }
+  return api
 }

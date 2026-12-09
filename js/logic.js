@@ -1,66 +1,25 @@
-// 할 일 체크·별 적립·보상 교환·음성 안내 판정을 담당하는 순수 함수 모음 (DOM 없음)
+// 할 일 체크·별 적립·보상 교환·음성 안내 시점 판정을 담당하는 순수 함수 모음 (DOM 없음)
+// 상태 = { config: 설정(data.json 또는 페이지 수정본), progress: 별·체크·안내 기록(아이패드에만 저장) }
 
 export const SLOTS = [
-  { id: 'morning', label: '아침', emoji: '☀️', startHour: 0 },
-  { id: 'afternoon', label: '오후', emoji: '🏫', startHour: 12 },
-  { id: 'evening', label: '저녁', emoji: '🌙', startHour: 18 },
+  { id: 'morning', label: '아침', startHour: 0 },
+  { id: 'afternoon', label: '오후', startHour: 12 },
+  { id: 'evening', label: '저녁', startHour: 18 },
 ]
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
 export const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토']
 export const MAX_TASK_STARS = 3
 export const ANNOUNCE_WINDOW_MIN = 10
 export const HISTORY_KEEP_DAYS = 60
-const DEFAULT_PIN = '0000'
+export const DEFAULT_PIN = '0000'
 
-const t = (id, emoji, text, slot, stars = 1) => ({ id, emoji, text, slot, stars, days: ALL_DAYS })
-
-export function defaultState() {
-  return {
-    version: 1,
-    pin: DEFAULT_PIN,
-    announceTimes: ['07:30', '16:00', '20:00'],
-    kids: [
-      {
-        id: 'kid-a', name: '누나', emoji: '👧', stars: 0,
-        tasks: [
-          t('a1', '🪥', '아침 양치하기', 'morning'),
-          t('a2', '🎒', '책가방 챙기기', 'morning'),
-          t('a3', '📚', '숙제하기', 'afternoon', 2),
-          t('a4', '📖', '책 읽기 20분', 'afternoon'),
-          t('a5', '🧸', '방 정리하기', 'evening'),
-          t('a6', '🛁', '씻기', 'evening'),
-          t('a7', '🌙', '자기 전 양치하기', 'evening'),
-        ],
-      },
-      {
-        id: 'kid-b', name: '동생', emoji: '👦', stars: 0,
-        tasks: [
-          t('b1', '🪥', '양치', 'morning'),
-          t('b2', '👕', '옷 입기', 'morning'),
-          t('b3', '📖', '책 보기', 'afternoon'),
-          t('b4', '🍚', '밥 다 먹기', 'evening'),
-          t('b5', '🧸', '장난감 정리', 'evening'),
-          t('b6', '🛁', '씻기', 'evening'),
-          t('b7', '🌙', '자기 전 양치', 'evening'),
-        ],
-      },
-    ],
-    rewards: [
-      { id: 'r1', emoji: '📺', name: 'TV 30분', cost: 5 },
-      { id: 'r2', emoji: '🎮', name: '게임 30분', cost: 8 },
-      { id: 'r3', emoji: '🍦', name: '아이스크림', cost: 10 },
-      { id: 'r4', emoji: '🧸', name: '장난감 고르기', cost: 30 },
-    ],
-    done: {},
-    announced: {},
-  }
-}
+export const emptyProgress = () => ({ stars: {}, done: {}, announced: {} })
 
 const pad = (n) => String(n).padStart(2, '0')
 export const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 export const timeKey = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 const toMinutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
-const slotIndexOf = (slotId) => Math.max(0, SLOTS.findIndex((s) => s.id === slotId))
+export const slotIndexOf = (slotId) => Math.max(0, SLOTS.findIndex((s) => s.id === slotId))
 
 export function slotIndexAt(d) {
   const h = d.getHours()
@@ -78,46 +37,49 @@ export function tasksForDay(kid, d) {
     .map(({ task }) => task)
 }
 
-const doneList = (state, kidId, day) => state.done[day]?.[kidId] ?? []
+// ── 진행(progress) ──
+export const findKid = (state, kidId) => state.config.kids.find((k) => k.id === kidId)
+export const starsOf = (state, kidId) => state.progress.stars[kidId] ?? 0
+const doneList = (state, kidId, day) => state.progress.done[day]?.[kidId] ?? []
 export const isDone = (state, kidId, taskId, day) => doneList(state, kidId, day).includes(taskId)
 
-const mapKid = (state, kidId, fn) => ({
-  ...state,
-  kids: state.kids.map((k) => (k.id === kidId ? fn(k) : k)),
-})
+const withProgress = (state, patch) => ({ ...state, progress: { ...state.progress, ...patch } })
+const setStars = (state, kidId, n) => withProgress(state, { stars: { ...state.progress.stars, [kidId]: n } })
 
 export function toggleTask(state, kidId, taskId, d) {
-  const kid = state.kids.find((k) => k.id === kidId)
-  const task = kid?.tasks.find((x) => x.id === taskId)
+  const task = findKid(state, kidId)?.tasks.find((x) => x.id === taskId)
   if (!task) return { state, done: false, task: null }
 
   const day = dateKey(d)
   const list = doneList(state, kidId, day)
   const wasDone = list.includes(taskId)
   const nextList = wasDone ? list.filter((id) => id !== taskId) : [...list, taskId]
-  const withDone = {
-    ...state,
-    done: { ...state.done, [day]: { ...state.done[day], [kidId]: nextList } },
-  }
+  const withDone = withProgress(state, {
+    done: { ...state.progress.done, [day]: { ...state.progress.done[day], [kidId]: nextList } },
+  })
+  // 취소 때는 0에서 자르지 않는다(빚 허용). 자르면 별을 쓴 뒤 취소·재체크로 별이 새로 생긴다
   const delta = wasDone ? -task.stars : task.stars
-  return { state: adjustStars(withDone, kidId, delta), done: !wasDone, task }
+  return { state: setStars(withDone, kidId, starsOf(state, kidId) + delta), done: !wasDone, task }
 }
 
+// 부모 수동 조정: 빼기로 0 아래에 새로 내려가지 않게 (이미 빚이면 그대로)
 export function adjustStars(state, kidId, delta) {
-  return mapKid(state, kidId, (k) => ({ ...k, stars: Math.max(0, k.stars + delta) }))
+  const current = starsOf(state, kidId)
+  return setStars(state, kidId, Math.max(Math.min(current, 0), current + delta))
 }
 
 export function redeemReward(state, kidId, rewardId) {
-  const kid = state.kids.find((k) => k.id === kidId)
-  const reward = state.rewards.find((r) => r.id === rewardId)
-  if (!kid || !reward || kid.stars < reward.cost) return { ok: false, state, reward: reward ?? null }
-  return { ok: true, state: adjustStars(state, kidId, -reward.cost), reward }
+  const reward = state.config.rewards.find((r) => r.id === rewardId)
+  if (!findKid(state, kidId) || !reward || starsOf(state, kidId) < reward.cost) {
+    return { ok: false, state, reward: reward ?? null }
+  }
+  return { ok: true, state: setStars(state, kidId, starsOf(state, kidId) - reward.cost), reward }
 }
 
 export function dueAnnouncement(state, d) {
   const now = toMinutes(timeKey(d))
-  const already = state.announced[dateKey(d)] ?? []
-  const due = state.announceTimes.find((time) => {
+  const already = state.progress.announced[dateKey(d)] ?? []
+  const due = state.config.announceTimes.find((time) => {
     const diff = now - toMinutes(time)
     return diff >= 0 && diff < ANNOUNCE_WINDOW_MIN && !already.includes(time)
   })
@@ -126,7 +88,8 @@ export function dueAnnouncement(state, d) {
 
 export function markAnnounced(state, d, time) {
   const day = dateKey(d)
-  return { ...state, announced: { ...state.announced, [day]: [...(state.announced[day] ?? []), time] } }
+  const announced = state.progress.announced
+  return withProgress(state, { announced: { ...announced, [day]: [...(announced[day] ?? []), time] } })
 }
 
 export function remainingTasks(state, kid, d, uptoSlot = slotIndexAt(d)) {
@@ -136,6 +99,13 @@ export function remainingTasks(state, kid, d, uptoSlot = slotIndexAt(d)) {
   )
 }
 
+export function pruneHistory(state, d, keepDays = HISTORY_KEEP_DAYS) {
+  const cutoff = dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - keepDays))
+  const keep = (obj) => Object.fromEntries(Object.entries(obj).filter(([day]) => day >= cutoff))
+  return withProgress(state, { done: keep(state.progress.done), announced: keep(state.progress.announced) })
+}
+
+// ── 한국어 조사 ──
 const BATCHIM_DIGITS = new Set(['0', '1', '3', '6', '7', '8'])
 function hasBatchim(word) {
   const ch = word.trim().slice(-1)
@@ -149,86 +119,101 @@ export function withJosa(word, pair) {
   return `${word}${hasBatchim(word) ? withB : withoutB}`
 }
 
-export function buildAnnouncement(state, d) {
-  const lastSlot = SLOTS.length - 1
-  const allDone = state.kids.every((k) => remainingTasks(state, k, d, lastSlot).length === 0)
-  if (allDone) return '오늘 할 일을 모두 다 했어요! 정말 멋져요!'
-
-  const slot = SLOTS[slotIndexAt(d)]
-  const lines = state.kids.map((kid) => {
-    const name = withJosa(kid.name, '은/는')
-    if (remainingTasks(state, kid, d, lastSlot).length === 0) return `${name} 다 했어요. 최고예요!`
-    const now = remainingTasks(state, kid, d)
-    if (now.length === 0) return `${name} 지금 할 일은 다 했어요.`
-    return `${name} ${withJosa(now.map((x) => x.text).join(', '), '이/가')} 남았어요.`
-  })
-  return [`지금은 ${slot.label} 시간이에요.`, ...lines].join(' ')
-}
-
-export function pruneHistory(state, d, keepDays = HISTORY_KEEP_DAYS) {
-  const cutoff = dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - keepDays))
-  const keep = (obj) => Object.fromEntries(Object.entries(obj).filter(([day]) => day >= cutoff))
-  return { ...state, done: keep(state.done), announced: keep(state.announced) }
-}
-
-// ── 저장값 검증: localStorage는 손상될 수 있으므로 모든 필드를 확인한다 ──
+// ── 설정 검증: data.json은 사람이 고치는 파일이라 너그럽게 받고, 결과는 늘 같은 모양으로 ──
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const str = (v, fallback) => (typeof v === 'string' && v.trim() ? v.trim() : fallback)
 const clampInt = (v, min, max, fallback) =>
-  Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.floor(Number(v)))) : fallback
+  Number.isFinite(Number(v)) && String(v).trim() !== '' ? Math.min(max, Math.max(min, Math.floor(Number(v)))) : fallback
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/
+const SLOT_ALIASES = { morning: 'morning', afternoon: 'afternoon', evening: 'evening', 아침: 'morning', 오후: 'afternoon', 저녁: 'evening' }
 
-function normalizeTask(raw) {
+function uniqueId(base, used) {
+  let id = base
+  for (let n = 2; used.has(id); n += 1) id = `${base}-${n}`
+  used.add(id)
+  return id
+}
+
+function normalizeDays(raw) {
+  if (!Array.isArray(raw)) return ALL_DAYS
+  const days = raw
+    .map((x) => (typeof x === 'string' ? DAY_LABELS.indexOf(x.trim().replace(/요일$/, '')) : x))
+    .filter((x) => Number.isInteger(x) && x >= 0 && x <= 6)
+  const unique = [...new Set(days)].sort((a, b) => a - b)
+  return unique.length ? unique : ALL_DAYS
+}
+
+function normalizeTask(raw, used) {
   if (!isObj(raw) || !str(raw.text, '')) return null
-  const days = Array.isArray(raw.days)
-    ? [...new Set(raw.days.filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort()
-    : []
+  const text = raw.text.trim()
+  const slot = SLOT_ALIASES[str(raw.slot, '')] ?? 'morning'
   return {
-    id: str(raw.id, newId('t')),
+    id: uniqueId(str(raw.id, `${slot}:${text}`), used),
     emoji: str(raw.emoji, '⭐'),
-    text: raw.text.trim(),
-    slot: SLOTS.some((s) => s.id === raw.slot) ? raw.slot : 'morning',
+    text,
+    slot,
     stars: clampInt(raw.stars, 1, MAX_TASK_STARS, 1),
-    days: days.length ? days : ALL_DAYS,
+    days: normalizeDays(raw.days),
   }
 }
 
-function normalizeKid(raw, i) {
+function normalizeKid(raw, i, usedKidIds) {
   if (!isObj(raw)) return null
+  const usedTaskIds = new Set()
   return {
-    id: str(raw.id, `kid-${i}`),
+    id: uniqueId(str(raw.id, `kid${i + 1}`), usedKidIds),
     name: str(raw.name, '아이'),
     emoji: str(raw.emoji, '🙂'),
-    stars: clampInt(raw.stars, 0, 99999, 0),
-    tasks: (Array.isArray(raw.tasks) ? raw.tasks : []).map(normalizeTask).filter(Boolean),
+    tasks: (Array.isArray(raw.tasks) ? raw.tasks : []).map((t) => normalizeTask(t, usedTaskIds)).filter(Boolean),
   }
 }
 
-function normalizeReward(raw) {
+function normalizeReward(raw, used) {
   if (!isObj(raw) || !str(raw.name, '')) return null
+  const name = raw.name.trim()
   return {
-    id: str(raw.id, newId('r')),
+    id: uniqueId(str(raw.id, `reward:${name}`), used),
     emoji: str(raw.emoji, '🎁'),
-    name: raw.name.trim(),
+    name,
     cost: clampInt(raw.cost, 1, 999, 1),
   }
 }
 
-export function normalizeState(raw) {
-  const def = defaultState()
-  if (!isObj(raw)) return def
-  const kids = Array.isArray(raw.kids) ? raw.kids.map(normalizeKid).filter(Boolean) : []
-  const rewards = Array.isArray(raw.rewards) ? raw.rewards.map(normalizeReward).filter(Boolean) : null
-  const times = Array.isArray(raw.announceTimes)
-    ? [...new Set(raw.announceTimes.filter((x) => typeof x === 'string' && TIME_RE.test(x)))].sort()
-    : null
+function normalizePin(raw) {
+  const pin = typeof raw === 'number' ? String(raw).padStart(4, '0') : raw
+  return typeof pin === 'string' && /^\d{4}$/.test(pin) ? pin : DEFAULT_PIN
+}
+
+export function normalizeConfig(raw) {
+  if (!isObj(raw) || !Array.isArray(raw.kids)) return null
+  const kidIds = new Set()
+  const kids = raw.kids.map((k, i) => normalizeKid(k, i, kidIds)).filter(Boolean)
+  if (!kids.length) return null
+  const rewardIds = new Set()
+  const times = Array.isArray(raw.announceTimes) ? raw.announceTimes.filter((x) => typeof x === 'string' && TIME_RE.test(x)) : []
   return {
-    version: 1,
-    pin: typeof raw.pin === 'string' && /^\d{4}$/.test(raw.pin) ? raw.pin : def.pin,
-    announceTimes: times ?? def.announceTimes,
-    kids: kids.length ? kids : def.kids,
-    rewards: rewards ?? def.rewards,
-    done: isObj(raw.done) ? raw.done : {},
-    announced: isObj(raw.announced) ? raw.announced : {},
+    pin: normalizePin(raw.pin),
+    announceTimes: [...new Set(times)].sort(),
+    kids,
+    rewards: (Array.isArray(raw.rewards) ? raw.rewards : []).map((r) => normalizeReward(r, rewardIds)).filter(Boolean),
   }
+}
+
+const isStrArray = (v) => Array.isArray(v)
+const onlyStrings = (v) => v.filter((x) => typeof x === 'string')
+const entriesOf = (v) => (isObj(v) ? Object.entries(v) : [])
+
+export function normalizeProgress(raw) {
+  if (!isObj(raw)) return emptyProgress()
+  const stars = Object.fromEntries(entriesOf(raw.stars).filter(([, v]) => Number.isInteger(v)))
+  const done = Object.fromEntries(
+    entriesOf(raw.done)
+      .filter(([day, byKid]) => DAY_KEY_RE.test(day) && isObj(byKid))
+      .map(([day, byKid]) => [day, Object.fromEntries(entriesOf(byKid).filter(([, ids]) => isStrArray(ids)).map(([k, ids]) => [k, onlyStrings(ids)]))]),
+  )
+  const announced = Object.fromEntries(
+    entriesOf(raw.announced).filter(([day, v]) => DAY_KEY_RE.test(day) && isStrArray(v)).map(([day, v]) => [day, onlyStrings(v)]),
+  )
+  return { stars, done, announced }
 }
