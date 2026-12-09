@@ -94,10 +94,20 @@ function playClip({ buffer, offset, duration }) {
     const src = ctx.createBufferSource()
     src.buffer = buffer
     src.connect(ctx.destination)
-    // 컨텍스트가 멈춰 onended가 안 오는 경우를 대비한 안전 타이머
+    // 컨텍스트가 멈춰(전화·시리·백그라운드) onended가 안 오는 경우를 대비한 안전 타이머.
+    // 소스도 반드시 멈춘다: 안 그러면 나중에 resume될 때 밀린 문장들이 한꺼번에 겹쳐 나온다
     const timer = setTimeout(finish, duration * 1000 + 1500)
+    let finished = false
     function finish() {
+      if (finished) return
+      finished = true
       clearTimeout(timer)
+      try {
+        src.stop()
+      } catch {
+        // 이미 끝난 소스는 stop에서 예외가 날 수 있다
+      }
+      src.disconnect()
       if (current === src) current = null
       resolve()
     }
