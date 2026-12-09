@@ -172,6 +172,11 @@ test('normalizeConfig: 사람이 쓴 data.json 형식(한글 시간대·요일, 
   assert.deepEqual(c.rewards, [{ id: 'reward:TV 30분', emoji: '🎁', name: 'TV 30분', cost: 5 }])
 })
 
+test('normalizeConfig: 안내 시각 "7:30"처럼 한 자리 시간도 받아준다', () => {
+  const c = normalizeConfig({ announceTimes: ['7:30', ' 9:05 ', '24:00', '07:30'], kids: [{ name: '누나' }] })
+  assert.deepEqual(c.announceTimes, ['07:30', '09:05'])
+})
+
 test('normalizeConfig: 같은 입력이면 늘 같은 id (새로고침해도 체크 기록 유지)', () => {
   const raw = { kids: [{ id: 'kid-a', name: '누나', tasks: [{ text: '숙제', slot: 'afternoon' }] }] }
   assert.deepEqual(normalizeConfig(raw), normalizeConfig(raw))

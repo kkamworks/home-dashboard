@@ -180,6 +180,13 @@ function normalizeReward(raw, used) {
   }
 }
 
+// "7:30", " 9:05 " 처럼 사람이 쓴 시각도 "07:30" 형식으로
+function normalizeTime(raw) {
+  const m = typeof raw === 'string' ? raw.trim().match(/^(\d{1,2}):(\d{2})$/) : null
+  const time = m ? `${m[1].padStart(2, '0')}:${m[2]}` : ''
+  return TIME_RE.test(time) ? time : null
+}
+
 function normalizePin(raw) {
   const pin = typeof raw === 'number' ? String(raw).padStart(4, '0') : raw
   return typeof pin === 'string' && /^\d{4}$/.test(pin) ? pin : DEFAULT_PIN
@@ -191,7 +198,7 @@ export function normalizeConfig(raw) {
   const kids = raw.kids.map((k, i) => normalizeKid(k, i, kidIds)).filter(Boolean)
   if (!kids.length) return null
   const rewardIds = new Set()
-  const times = Array.isArray(raw.announceTimes) ? raw.announceTimes.filter((x) => typeof x === 'string' && TIME_RE.test(x)) : []
+  const times = Array.isArray(raw.announceTimes) ? raw.announceTimes.map(normalizeTime).filter(Boolean) : []
   return {
     pin: normalizePin(raw.pin),
     announceTimes: [...new Set(times)].sort(),
