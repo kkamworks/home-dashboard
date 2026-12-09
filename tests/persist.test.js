@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizeConfig } from '../js/logic.js'
-import { restoreState, toSaved, sameConfig } from '../js/persist.js'
+import { restoreState, toSaved, sameConfig, followFileUpdate } from '../js/persist.js'
 
 const file = normalizeConfig({ kids: [{ id: 'a', name: '누나', tasks: [{ text: '양치' }] }], rewards: [] })
 const edited = normalizeConfig({ kids: [{ id: 'a', name: '서연', tasks: [{ text: '양치' }] }], rewards: [] })
@@ -33,6 +33,21 @@ test('저장 시 data.json과 같은 설정이면 pageConfig를 남기지 않는
   assert.deepEqual(toSaved({ config: edited, progress }, file).pageConfig, edited)
   assert.deepEqual(toSaved({ config: edited, progress }, null).pageConfig, edited)
   assert.deepEqual(toSaved({ config: file, progress }, file).progress, progress)
+})
+
+test('켜 둔 동안 data.json이 바뀌면: 파일을 따르던 중엔 새 내용, 별 기록은 유지', () => {
+  const fresh = normalizeConfig({ kids: [{ id: 'a', name: '누나', tasks: [{ text: '양치' }, { text: '피아노' }] }], rewards: [] })
+  const next = followFileUpdate({ config: file, progress }, file, fresh)
+  assert.equal(next.config.kids[0].tasks.length, 2)
+  assert.deepEqual(next.progress, progress)
+})
+
+test('켜 둔 동안 data.json이 바뀌어도 아이패드에서 고친 설정은 그대로', () => {
+  const fresh = normalizeConfig({ kids: [{ id: 'a', name: '첫째', tasks: [{ text: '양치' }] }], rewards: [] })
+  const state = { config: edited, progress }
+  assert.equal(followFileUpdate(state, file, fresh), state)
+  // 처음에 data.json을 못 읽었던 경우도 페이지 수정본 유지
+  assert.equal(followFileUpdate(state, null, fresh), state)
 })
 
 test('sameConfig는 내용 비교', () => {

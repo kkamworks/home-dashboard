@@ -3,7 +3,8 @@ import { SLOTS, DAY_LABELS, MAX_TASK_STARS, adjustStars, newId, normalizeConfig,
 import * as edit from './editing.js'
 import { esc, firstGrapheme, openLayer } from './dom.js'
 import { icon } from './icons.js'
-import { hasClip } from './audio.js'
+import { hasClip, loadVoiceIndex } from './audio.js'
+import { loadFileConfig } from './store.js'
 import { kidLines, rewardLine } from './voice-script.js'
 
 const NO_VOICE = '<span class="voice-tag" title="미리 만든 목소리 파일이 없어 아이패드 기본 음성으로 읽어요">기본 목소리</span>'
@@ -65,7 +66,7 @@ function sourceBanner(store, confirmReset) {
     return '<div class="banner ok">data.json 설정을 그대로 쓰는 중이에요. 여기서 고치면 이 아이패드에서는 고친 내용이 우선이에요.</div>'
   }
   return `<div class="banner warn"><span>이 아이패드에서 고친 설정을 쓰는 중이에요. data.json을 고쳐도 반영되지 않아요.</span>
-    <button class="btn btn-small press" data-act="reset-file">${confirmReset ? '정말요? 한 번 더 누르면 되돌려요' : 'data.json으로 되돌리기'}</button></div>`
+    <button class="btn btn-small press" data-act="reset-file">${confirmReset ? '정말요? 비밀번호도 data.json 값으로 돌아가요. 한 번 더!' : 'data.json으로 되돌리기'}</button></div>`
 }
 
 function bodyHtml(store, confirmReset) {
@@ -165,6 +166,11 @@ export function openSettings(store, { onTestAnnounce, onClose }) {
     const el = document.activeElement
     if (el && layer.contains(el) && el.dataset?.field) el.blur()
   }
+  // 켜 둔 동안 data.json·목소리가 바뀌었을 수 있으니 되돌릴 때 다시 읽는다
+  const resetFromFile = async () => {
+    const [fresh] = await Promise.all([loadFileConfig(), loadVoiceIndex()])
+    store.resetToFile(fresh ?? undefined)
+  }
 
   const { layer } = openLayer(
     `<div class="sheet settings" role="dialog" aria-label="부모 설정">
@@ -179,7 +185,7 @@ export function openSettings(store, { onTestAnnounce, onClose }) {
       className: 'layer--full',
       beforeClose: () => flushFocused(),
       onClose,
-      onClick: (e) => {
+      onClick: async (e) => {
         const btn = e.target.closest('[data-act]')
         if (!btn) return
         flushFocused()
@@ -190,7 +196,7 @@ export function openSettings(store, { onTestAnnounce, onClose }) {
           return renderBody()
         }
         confirmReset = false
-        if (act === 'reset-file') store.resetToFile()
+        if (act === 'reset-file') await resetFromFile()
         else if (act === 'stars') store.set(adjustStars(store.get(), btn.dataset.kid, Number(btn.dataset.delta)))
         else setConfig(applyAction(store.get().config, btn.dataset))
         renderBody()

@@ -15,6 +15,7 @@ import { askPin } from './pinpad.js'
 
 const TICK_MS = 15000
 const TOGGLE_COOLDOWN_MS = 700 // 아이가 빠르게 두 번 눌러 체크→취소되는 것 방지
+const FILE_REFRESH_MS = 30 * 60 * 1000 // 켜 둔 채로 data.json·목소리를 고쳐 올려도 30분 안에 반영
 const app = document.getElementById('app')
 const lastToggleAt = new Map()
 let store = null
@@ -178,6 +179,11 @@ function showLoadError() {
   card.querySelector('.btn-start').addEventListener('click', () => location.reload())
 }
 
+async function refreshFromFile() {
+  const [fresh] = await Promise.all([loadFileConfig(), loadVoiceIndex()])
+  if (fresh) store.updateFile(fresh)
+}
+
 async function boot() {
   const [fileConfig] = await Promise.all([loadFileConfig(), loadVoiceIndex()])
   store = createStore(fileConfig)
@@ -189,6 +195,7 @@ async function boot() {
   store.subscribe(render)
   render()
   setInterval(tick, TICK_MS)
+  setInterval(refreshFromFile, FILE_REFRESH_MS)
   const startBtn = document.querySelector('#start .btn-start')
   startBtn.disabled = false
   startBtn.querySelector('span').textContent = '시작!'

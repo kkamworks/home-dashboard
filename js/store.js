@@ -1,6 +1,6 @@
 // 앱 상태 저장소: data.json을 읽어 기본 설정으로 쓰고, 별·체크 기록과 페이지 수정본은 localStorage에 저장
 import { normalizeConfig } from './logic.js'
-import { restoreState, sameConfig, toSaved } from './persist.js'
+import { followFileUpdate, restoreState, sameConfig, toSaved } from './persist.js'
 
 const STORAGE_KEY = 'home-dashboard-v2'
 
@@ -27,8 +27,9 @@ function readSaved() {
 }
 
 // 설정이 어디에도 없으면 null (data.json도 못 읽고 페이지 수정본도 없음)
-export function createStore(fileConfig) {
-  let state = restoreState(fileConfig, readSaved())
+export function createStore(initialFileConfig) {
+  let file = initialFileConfig
+  let state = restoreState(file, readSaved())
   if (!state) return null
   const subscribers = new Set()
 
@@ -37,7 +38,7 @@ export function createStore(fileConfig) {
     set(next) {
       state = next
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSaved(state, fileConfig)))
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSaved(state, file)))
       } catch (error) {
         console.error('기록 저장에 실패했어요.', error)
       }
@@ -47,10 +48,18 @@ export function createStore(fileConfig) {
       subscribers.add(fn)
       return () => subscribers.delete(fn)
     },
-    hasFileConfig: () => Boolean(fileConfig),
-    followsFile: () => Boolean(fileConfig) && sameConfig(state.config, fileConfig),
-    resetToFile() {
-      if (fileConfig) api.set({ ...state, config: fileConfig })
+    hasFileConfig: () => Boolean(file),
+    followsFile: () => Boolean(file) && sameConfig(state.config, file),
+    updateFile(fresh) {
+      if (!fresh || (file && sameConfig(fresh, file))) return
+      const next = followFileUpdate(state, file, fresh)
+      file = fresh
+      api.set(next)
+    },
+    resetToFile(fresh = file) {
+      if (!fresh) return
+      file = fresh
+      api.set({ ...state, config: fresh })
     },
   }
   return api

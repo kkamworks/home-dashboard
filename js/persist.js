@@ -11,6 +11,12 @@ export function restoreState(fileConfig, saved) {
   return { config, progress: normalizeProgress(s.progress) }
 }
 
+// 켜 둔 동안 data.json이 바뀌었을 때: 파일을 따르던 중이면 새 내용으로, 아이패드에서 고친 설정이면 그대로
+export function followFileUpdate(state, oldFile, freshFile) {
+  const following = Boolean(oldFile) && sameConfig(state.config, oldFile)
+  return following ? { ...state, config: freshFile } : state
+}
+
 // data.json과 같으면 pageConfig를 비워 둔다 → 되돌리기·같은 값으로 고치기가 자연스럽게 "파일 따름"이 된다
 export function toSaved(state, fileConfig) {
   const followsFile = Boolean(fileConfig) && sameConfig(state.config, fileConfig)

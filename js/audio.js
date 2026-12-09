@@ -17,15 +17,16 @@ let wakeLock = null
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// 다시 불러오다 실패하면(와이파이 끊김 등) 이전 목록을 그대로 쓴다
 export async function loadVoiceIndex() {
   try {
     const res = await fetch('voices/index.json', { cache: 'no-cache' })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()
     clips = data && typeof data.clips === 'object' && data.clips ? data.clips : {}
+    if (ctx) Object.keys(clips).forEach(loadClip)
   } catch (error) {
-    console.warn('목소리 파일 목록(voices/index.json)이 없어 브라우저 음성으로 읽어요.', error)
-    clips = {}
+    console.warn('목소리 파일 목록(voices/index.json)을 못 읽었어요. 없는 문장은 브라우저 음성으로 읽어요.', error)
   }
 }
 
@@ -53,10 +54,12 @@ export function unlockAudio() {
   Object.keys(clips).forEach(loadClip)
 }
 
+// 캐시는 파일 이름 기준: 목소리를 다시 만들면 파일 이름이 바뀌어 새로 읽는다
 function loadClip(text) {
   if (!hasClip(text) || !ctx) return Promise.resolve(null)
-  if (!decoded.has(text)) {
-    const job = fetch(`voices/${clips[text]}`)
+  const file = clips[text]
+  if (!decoded.has(file)) {
+    const job = fetch(`voices/${file}`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return res.arrayBuffer()
@@ -65,12 +68,12 @@ function loadClip(text) {
       .then(trimSilence)
       .catch((error) => {
         console.warn(`목소리 파일을 못 읽어 브라우저 음성으로 대신해요: ${text}`, error)
-        decoded.delete(text)
+        decoded.delete(file)
         return null
       })
-    decoded.set(text, job)
+    decoded.set(file, job)
   }
-  return decoded.get(text)
+  return decoded.get(file)
 }
 
 function trimSilence(buffer) {
