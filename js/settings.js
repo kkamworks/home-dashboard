@@ -159,7 +159,8 @@ export function openSettings(store, { onTestAnnounce, onClose }) {
   const renderBody = () => {
     body.innerHTML = bodyHtml(store, confirmReset)
   }
-  // iOS 사파리는 버튼을 눌러도 입력칸 포커스가 남아 change가 안 온다 → 먼저 blur해서 저장
+  // iOS 사파리는 버튼을 눌러도 입력칸 포커스가 남아 change가 안 온다 → 버튼을 누를 때만 먼저 blur해서 저장
+  // (입력칸 자체를 누른 클릭에서 blur하면 키보드가 바로 닫혀 아무것도 못 쓴다)
   const flushFocused = () => {
     const el = document.activeElement
     if (el && layer.contains(el) && el.dataset?.field) el.blur()
@@ -179,9 +180,9 @@ export function openSettings(store, { onTestAnnounce, onClose }) {
       beforeClose: () => flushFocused(),
       onClose,
       onClick: (e) => {
-        flushFocused()
         const btn = e.target.closest('[data-act]')
         if (!btn) return
+        flushFocused()
         const { act } = btn.dataset
         if (act === 'test-announce') return onTestAnnounce()
         if (act === 'reset-file' && !confirmReset) {
@@ -199,9 +200,7 @@ export function openSettings(store, { onTestAnnounce, onClose }) {
   body = layer.querySelector('.settings-body')
 
   // 입력칸 변경은 전체를 다시 그리지 않는다(아이패드 키보드·포커스 유지). 정리된 값만 칸에 다시 써 준다
-  layer.addEventListener('change', (e) => {
-    const el = e.target
-    if (!el.dataset.field) return
+  const commitField = (el) => {
     const before = store.get().config
     setConfig(applyField(before, el))
     const after = store.get().config
@@ -215,6 +214,14 @@ export function openSettings(store, { onTestAnnounce, onClose }) {
       if (shown !== undefined && el.value !== shown) el.value = shown
     }
     layer.querySelector('.banner-slot').innerHTML = sourceBanner(store, confirmReset)
+  }
+  layer.addEventListener('change', (e) => {
+    const { field } = e.target.dataset
+    if (field && field !== 'time') commitField(e.target)
+  })
+  // 시각은 iOS 휠을 돌리는 도중에도 change가 와서(16:00에 잠깐 멈추면 기존 시각과 합쳐짐) 다 고르고 나갈 때 한 번만 반영
+  layer.addEventListener('focusout', (e) => {
+    if (e.target.dataset?.field === 'time') commitField(e.target)
   })
   renderBody()
 }
